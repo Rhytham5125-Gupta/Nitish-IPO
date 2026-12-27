@@ -118,7 +118,7 @@ You can operate almost the entire application without touching the mouse:
 | | `P` | **+ Add PAN Card Holder** (auto-focuses name) |
 | | `S` | **Master Settle Current IPO** |
 | **Tools & Exports** | `E` or `Ctrl + E` | **Export Formatted Excel Table** |
-| | `C` | **Open Profit & Loss Calculator** |
+| | `K` | **Open Backup & Restore (File / Backup Key)** |
 | | `?` | **Toggle Keyboard Shortcuts Cheat Sheet** |
 | **Inside Any Modal** | `Ctrl + Enter` | **Save / Confirm / Submit Form** immediately |
 | | `Esc` | **Close Modal** / Close Dropdown / Unfocus |

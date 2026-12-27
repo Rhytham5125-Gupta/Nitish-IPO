@@ -14,6 +14,8 @@
  */
 
 const STORAGE_KEY = 'ipo_simple_splitter_v2';
+const LAST_BACKUP_STORAGE_KEY = 'ipo_last_backup_at';
+const PRE_RESTORE_STORAGE_KEY = 'ipo_pre_restore_snapshot';
 
 const App = {
   cloud: {
@@ -165,8 +167,8 @@ const App = {
     const secMaster = document.getElementById('view-master');
     const secFixed = document.getElementById('view-fixed-pans');
 
-    const activeClass = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-indigo-600 text-white shadow-sm flex items-center gap-1.5';
-    const inactiveClass = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white flex items-center gap-1.5';
+    const activeClass = 'flex-1 xl:flex-none whitespace-nowrap flex-shrink-0 justify-center px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-indigo-600 text-white shadow-sm flex items-center gap-1.5';
+    const inactiveClass = 'flex-1 xl:flex-none whitespace-nowrap flex-shrink-0 justify-center px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white flex items-center gap-1.5';
 
     if (btnIpos) btnIpos.className = viewName === 'ipos' ? activeClass : inactiveClass;
     if (btnMaster) btnMaster.className = viewName === 'master' ? activeClass : inactiveClass;
@@ -475,28 +477,70 @@ const App = {
   },
 
   // ==================== IPO MANAGEMENT ====================
+  clearIpoSearch() {
+    const input = document.getElementById('search-ipo-input');
+    if (input) {
+      input.value = '';
+      input.focus();
+    }
+    this.renderIpoTabs();
+  },
+
   renderIpoTabs() {
     const container = document.getElementById('ipo-tabs-container');
     if (!container) return;
 
-    if (!this.state.ipos || this.state.ipos.length === 0) {
-      container.innerHTML = '<span class="text-xs text-slate-500 italic">No IPOs yet. Click "+ New IPO" to start</span>';
+    const searchInput = document.getElementById('search-ipo-input');
+    const clearBtn = document.getElementById('search-ipo-clear');
+    const countBadge = document.getElementById('ipo-list-count');
+    const rawQuery = searchInput ? searchInput.value : '';
+    const query = rawQuery.toLowerCase().trim();
+
+    if (clearBtn) {
+      clearBtn.classList.toggle('hidden', !rawQuery);
+    }
+
+    const allIpos = this.state.ipos || [];
+    if (allIpos.length === 0) {
+      if (countBadge) countBadge.textContent = '0';
+      container.innerHTML = '<div class="text-xs text-slate-500 italic text-center py-6 px-2">No IPOs yet.<br>Click <span class="text-emerald-400 not-italic font-semibold cursor-pointer" onclick="App.openAddIpoModal()">"+ New IPO"</span> to start.</div>';
       return;
     }
 
-    container.innerHTML = this.state.ipos.map(ipo => {
+    const filtered = allIpos.filter(ipo =>
+      !query || (ipo.name && ipo.name.toLowerCase().includes(query))
+    );
+
+    if (countBadge) {
+      countBadge.textContent = query ? `${filtered.length}/${allIpos.length}` : `${allIpos.length}`;
+    }
+
+    if (filtered.length === 0) {
+      container.innerHTML = `
+        <div class="text-xs text-slate-500 text-center py-6 px-2 space-y-1.5">
+          <i class="fa-solid fa-magnifying-glass text-lg opacity-40 block"></i>
+          <div>No IPO matches "<span class="text-slate-300 font-medium">${this.escapeHtml(rawQuery.trim())}</span>"</div>
+          <button type="button" onclick="App.clearIpoSearch()" class="text-indigo-400 hover:text-indigo-300 text-[11px] underline underline-offset-2">Clear search</button>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = filtered.map(ipo => {
       const isActive = ipo.id === this.state.activeIpoId;
       const count = (ipo.entries || []).length;
 
       return `
-        <button onclick="App.selectIpo('${ipo.id}')" class="px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-2 flex-shrink-0 ${
+        <button onclick="App.selectIpo('${ipo.id}')" title="${this.escapeHtml(ipo.name)}" class="w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold transition flex items-center justify-between gap-2 ${
           isActive 
-            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30' 
-            : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 border border-indigo-400/40' 
+            : 'bg-slate-950/60 text-slate-300 hover:text-white hover:bg-slate-800/80 border border-slate-800/80'
         }">
-          <i class="fa-solid fa-chart-simple"></i>
-          <span>${this.escapeHtml(ipo.name)}</span>
-          <span class="text-[10px] px-1.5 py-0.2 rounded-full ${isActive ? 'bg-indigo-800 text-white' : 'bg-slate-800 text-slate-400'}">${count}</span>
+          <span class="flex items-center gap-2 min-w-0">
+            <i class="fa-solid fa-chart-simple flex-shrink-0 ${isActive ? 'text-white' : 'text-indigo-400'}"></i>
+            <span class="truncate">${this.escapeHtml(ipo.name)}</span>
+          </span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded-full flex-shrink-0 font-mono ${isActive ? 'bg-indigo-800/90 text-white' : 'bg-slate-800 text-slate-400'}">${count}</span>
         </button>
       `;
     }).join('');
@@ -537,6 +581,8 @@ const App = {
 
     this.state.ipos.push(newIpo);
     this.state.activeIpoId = newIpo.id;
+    const ipoSearchInput = document.getElementById('search-ipo-input');
+    if (ipoSearchInput) ipoSearchInput.value = '';
     this.saveState();
     this.closeModal('modal-ipo');
     this.renderAll();
@@ -2948,6 +2994,316 @@ const App = {
     }
   },
 
+  // ==================== BACKUP & RESTORE (FILE & BACKUP KEY) ====================
+  openBackupModal() {
+    const inputEl = document.getElementById('backup-restore-input');
+    if (inputEl) inputEl.value = '';
+    const fileEl = document.getElementById('backup-file-input');
+    if (fileEl) fileEl.value = '';
+    this.updateBackupModalStats();
+    this.openModal('modal-backup');
+  },
+
+  updateBackupModalStats() {
+    const ipos = this.state.ipos || [];
+    const totalEntries = ipos.reduce((sum, ipo) => sum + ((ipo.entries || []).length), 0);
+    const totalPans = (this.state.fixedPans || []).length;
+
+    const elIpos = document.getElementById('backup-stat-ipos');
+    const elEntries = document.getElementById('backup-stat-entries');
+    const elPans = document.getElementById('backup-stat-pans');
+    const elLast = document.getElementById('backup-last-date');
+
+    if (elIpos) elIpos.textContent = ipos.length;
+    if (elEntries) elEntries.textContent = totalEntries;
+    if (elPans) elPans.textContent = totalPans;
+
+    if (elLast) {
+      const lastBackup = localStorage.getItem(LAST_BACKUP_STORAGE_KEY);
+      if (lastBackup) {
+        const d = new Date(lastBackup);
+        if (!isNaN(d.getTime())) {
+          elLast.className = 'text-[11px] font-medium text-emerald-400';
+          elLast.textContent = 'Last backup: ' + d.toLocaleString('en-IN', {
+            day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+          });
+        } else {
+          elLast.className = 'text-[11px] font-medium text-emerald-400';
+          elLast.textContent = 'Last backup: ' + lastBackup;
+        }
+      } else {
+        elLast.className = 'text-[11px] font-medium text-amber-300';
+        elLast.textContent = 'Never backed up yet';
+      }
+    }
+
+    const undoContainer = document.getElementById('backup-undo-container');
+    const undoSubtitle = document.getElementById('backup-undo-subtitle');
+    if (undoContainer) {
+      const rawSnap = localStorage.getItem(PRE_RESTORE_STORAGE_KEY);
+      if (rawSnap) {
+        undoContainer.classList.remove('hidden');
+        try {
+          const snap = JSON.parse(rawSnap);
+          const d = snap.savedAt ? new Date(snap.savedAt) : null;
+          if (undoSubtitle && d && !isNaN(d.getTime())) {
+            undoSubtitle.textContent = `Saved before restore on ${d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+          }
+        } catch (e) {}
+      } else {
+        undoContainer.classList.add('hidden');
+      }
+    }
+  },
+
+  buildBackupPayload() {
+    return {
+      app: 'IPO Profit Splitter',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      data: {
+        ipos: this.state.ipos || [],
+        fixedPans: this.state.fixedPans || [],
+        activeIpoId: this.state.activeIpoId || null
+      }
+    };
+  },
+
+  encodeBackupKey(jsonStr) {
+    const bytes = new TextEncoder().encode(jsonStr);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return 'IPOBKP1:' + btoa(binary);
+  },
+
+  decodeBackupKey(raw) {
+    const trimmed = String(raw || '').trim();
+    if (trimmed.startsWith('IPOBKP1:')) {
+      const binary = atob(trimmed.slice(8).replace(/\s+/g, ''));
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return new TextDecoder().decode(bytes);
+    }
+    return trimmed;
+  },
+
+  downloadBackup() {
+    try {
+      const payload = this.buildBackupPayload();
+      const jsonStr = JSON.stringify(payload, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+      const filename = `ipo-backup-${stamp}.json`;
+
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      localStorage.setItem(LAST_BACKUP_STORAGE_KEY, payload.exportedAt);
+      this.updateBackupModalStats();
+
+      const totalEntries = payload.data.ipos.reduce((sum, ipo) => sum + ((ipo.entries || []).length), 0);
+      this.showToast(`Backup downloaded: ${filename} (${payload.data.ipos.length} IPOs, ${totalEntries} allotments, ${payload.data.fixedPans.length} PAN holders)`, 'success');
+    } catch (e) {
+      console.error('Backup download error:', e);
+      this.showToast('Failed to create backup file: ' + e.message, 'error');
+    }
+  },
+
+  copyBackupKey() {
+    try {
+      const payload = this.buildBackupPayload();
+      const key = this.encodeBackupKey(JSON.stringify(payload));
+      localStorage.setItem(LAST_BACKUP_STORAGE_KEY, payload.exportedAt);
+      this.updateBackupModalStats();
+
+      const onCopied = () => {
+        this.showToast('Backup key copied! Save it safely in Notes or WhatsApp.', 'success');
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(key).then(onCopied).catch(() => {
+          const ta = document.createElement('textarea');
+          ta.value = key;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+          onCopied();
+        });
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = key;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        onCopied();
+      }
+    } catch (e) {
+      console.error('Copy backup key error:', e);
+      this.showToast('Failed to generate backup key: ' + e.message, 'error');
+    }
+  },
+
+  triggerBackupFileUpload() {
+    const fileEl = document.getElementById('backup-file-input');
+    if (fileEl) fileEl.click();
+  },
+
+  onBackupFileSelected(event) {
+    const file = event.target?.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const content = e.target?.result;
+      this.restoreFromRawBackup(content, file.name);
+      if (event.target) event.target.value = '';
+    };
+    reader.onerror = () => {
+      this.showToast('Could not read the selected backup file.', 'error');
+      if (event.target) event.target.value = '';
+    };
+    reader.readAsText(file);
+  },
+
+  restoreFromBackupKey() {
+    const raw = document.getElementById('backup-restore-input')?.value || '';
+    if (!raw.trim()) {
+      this.showToast('Please paste a backup key or JSON backup content first.', 'error');
+      return;
+    }
+    this.restoreFromRawBackup(raw, 'pasted backup key');
+  },
+
+  parseAndValidateBackup(rawText) {
+    const decoded = this.decodeBackupKey(rawText);
+    const parsed = JSON.parse(decoded);
+    if (!parsed || typeof parsed !== 'object') {
+      throw new Error('Invalid backup structure');
+    }
+
+    const dataObj = (parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed;
+    const hasIpos = Array.isArray(dataObj.ipos);
+    const hasPans = Array.isArray(dataObj.fixedPans);
+
+    if (!hasIpos && !hasPans) {
+      throw new Error('Backup does not contain valid IPOs or PAN card holders data');
+    }
+
+    const ipos = hasIpos ? dataObj.ipos : [];
+    const fixedPans = hasPans ? dataObj.fixedPans : [];
+    let activeIpoId = dataObj.activeIpoId || null;
+    if (activeIpoId && !ipos.some(i => i && i.id === activeIpoId)) {
+      activeIpoId = ipos[0]?.id || null;
+    } else if (!activeIpoId && ipos.length > 0) {
+      activeIpoId = ipos[0]?.id || null;
+    }
+
+    return {
+      ipos,
+      fixedPans,
+      activeIpoId,
+      exportedAt: parsed.exportedAt || null
+    };
+  },
+
+  restoreFromRawBackup(rawText, sourceLabel = 'backup') {
+    let validated;
+    try {
+      validated = this.parseAndValidateBackup(rawText);
+    } catch (e) {
+      console.error('Invalid backup:', e);
+      this.showToast('Invalid backup file or key. Please check and try again.', 'error');
+      return;
+    }
+
+    const totalEntries = validated.ipos.reduce((sum, ipo) => sum + ((ipo.entries || []).length), 0);
+    const dateLine = validated.exportedAt
+      ? `\nBackup Date: ${new Date(validated.exportedAt).toLocaleString('en-IN')}`
+      : '';
+    const syncNote = (this.cloud && this.cloud.connected)
+      ? '\n\nCloud Sync is active: restored data will also sync to your connected laptops.'
+      : '';
+
+    const confirmed = confirm(
+      `Restore data from ${sourceLabel}?\n\n` +
+      `• IPOs: ${validated.ipos.length}\n` +
+      `• Allotment Splits: ${totalEntries}\n` +
+      `• PAN Card Holders: ${validated.fixedPans.length}` +
+      dateLine +
+      `\n\nYour current data will be replaced (a safety snapshot will be saved so you can Undo).` +
+      syncNote
+    );
+    if (!confirmed) return;
+
+    // Save safety snapshot before overwriting
+    try {
+      localStorage.setItem(PRE_RESTORE_STORAGE_KEY, JSON.stringify({
+        savedAt: new Date().toISOString(),
+        ipos: this.state.ipos || [],
+        fixedPans: this.state.fixedPans || [],
+        activeIpoId: this.state.activeIpoId || null
+      }));
+    } catch (e) {
+      console.warn('Could not save pre-restore snapshot:', e);
+    }
+
+    this.state.ipos = validated.ipos;
+    this.state.fixedPans = validated.fixedPans;
+    this.state.activeIpoId = validated.activeIpoId;
+
+    this.saveState();
+    this.renderAll();
+    this.updateBackupModalStats();
+
+    const inputEl = document.getElementById('backup-restore-input');
+    if (inputEl) inputEl.value = '';
+
+    this.showToast(`Backup restored! (${validated.ipos.length} IPOs, ${totalEntries} allotments, ${validated.fixedPans.length} PAN holders)`, 'success');
+  },
+
+  undoLastRestore() {
+    const rawSnap = localStorage.getItem(PRE_RESTORE_STORAGE_KEY);
+    if (!rawSnap) {
+      this.showToast('No pre-restore snapshot available.', 'error');
+      return;
+    }
+
+    let snap;
+    try {
+      snap = JSON.parse(rawSnap);
+    } catch (e) {
+      this.showToast('Safety snapshot is corrupted.', 'error');
+      return;
+    }
+
+    if (!confirm('Revert to the data that existed right before your last restore?')) return;
+
+    this.state.ipos = Array.isArray(snap.ipos) ? snap.ipos : [];
+    this.state.fixedPans = Array.isArray(snap.fixedPans) ? snap.fixedPans : [];
+    this.state.activeIpoId = snap.activeIpoId || (this.state.ipos[0]?.id || null);
+
+    localStorage.removeItem(PRE_RESTORE_STORAGE_KEY);
+    this.saveState();
+    this.renderAll();
+    this.updateBackupModalStats();
+    this.showToast('Previous data restored from safety snapshot!', 'success');
+  },
+
   // ==================== PROFESSIONAL EXCEL TABLE FORMATTER ====================
   styleSheetAsExcelTable(ws, rows, hasSummaryRow = true) {
     if (!ws || !ws['!ref']) return;
@@ -3234,6 +3590,9 @@ const App = {
     } else if (modal.id === 'modal-edit-date') {
       this.saveEditDateModal();
       return true;
+    } else if (modal.id === 'modal-backup') {
+      this.closeModal('modal-backup');
+      return true;
     } else if (modal.id === 'modal-calc') {
       this.closeModal('modal-calc');
       return true;
@@ -3291,8 +3650,11 @@ const App = {
         input.select();
       }
     } else {
-      // In IPO splits view: open Add Entry modal with quick search focused
-      this.openAddEntryModal();
+      const input = document.getElementById('search-ipo-input');
+      if (input) {
+        input.focus();
+        input.select();
+      }
     }
   },
 
@@ -3444,9 +3806,9 @@ const App = {
         this.exportCurrentViewToExcel();
         return;
       }
-      if (key === 'c') {
+      if (key === 'k') {
         e.preventDefault();
-        this.openCalculatorModal();
+        this.openBackupModal();
         return;
       }
       if (key === 'f') {

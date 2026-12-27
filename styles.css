@@ -5,9 +5,26 @@
   --font-mono: 'JetBrains Mono', monospace;
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 body {
   font-family: var(--font-sans);
   background-color: #0b0f19;
+}
+
+/* Smooth touch scrolling on horizontal scroll containers */
+.overflow-x-auto,
+.no-scrollbar {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Allow modals to scroll cleanly on short/mobile viewports */
+.modal-overlay {
+  overflow-y: auto;
 }
 
 .font-mono {
@@ -117,5 +134,17 @@ kbd, .kbd-key {
   box-shadow: 0 1px 1px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   font-weight: 600;
   letter-spacing: 0.02em;
+}
+
+/* Respect Tailwind's hidden utility and hide hotkey badges on mobile */
+kbd.hidden,
+.kbd-key.hidden {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  kbd, .kbd-key {
+    display: none;
+  }
 }
 
